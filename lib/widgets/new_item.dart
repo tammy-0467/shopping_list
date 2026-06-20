@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+
+import 'package:http/http.dart' as http;
 import 'package:shopping_list/data/categories.dart';
 import 'package:shopping_list/models/category.dart';
 import 'package:shopping_list/models/grocery_item.dart';
@@ -11,26 +14,62 @@ class NewItem extends StatefulWidget {
 }
 
 class _NewItemState extends State<NewItem> {
-
   final _formKey = GlobalKey<FormState>();
-  //initial values for the name, quantity anf category fields
+
+  //initial values for the name, quantity and category fields
   var _enteredName = "";
   var _enteredQuantity = 1;
   var _selectedCategory = categories[Categories.vegetables]!;
+  var _isSending = false;
 
   //function used to pass the details entered into the form fields back to the grocery list page
-  void _saveItem() {
+  void _saveItem() async {
     //if the data in the fields are valid, save the data entered then pass them back to the grocery list page
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
+      setState(() {
+        _isSending = true;
+      });
+      final url = Uri.https(
+        'learn-c6f8e-default-rtdb.firebaseio.com',
+        'shopping-list.json',
+      );
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'name': _enteredName,
+          'quantity': _enteredQuantity,
+          'category': _selectedCategory.title,
+        }),
+      );
+
+      print(response.body);
+
+      final Map<String, dynamic> resData = json.decode(response.body);
+
+      if (!context.mounted) {
+        return;
+      }
+      //passing the data back to the grocery list page instead of
+      // downloading the info back from the cloud on the page
       Navigator.of(context).pop(
+        GroceryItem(
+          id: resData['name'],
+          name: _enteredName,
+          quantity: _enteredQuantity,
+          category: _selectedCategory,
+        ),
+      );
+
+      /* Navigator.of(context).pop(
         GroceryItem(
           id: DateTime.now().toString(),
           name: _enteredName,
           quantity: _enteredQuantity,
           category: _selectedCategory,
         ),
-      );
+      );*/
     }
   }
 
@@ -91,6 +130,8 @@ class _NewItemState extends State<NewItem> {
                     child: DropdownButtonFormField(
                       initialValue: _selectedCategory,
                       items: [
+                        //used a for loop to go through all the items in the categories and
+                        // display them in the dropdown
                         for (final category in categories.entries)
                           DropdownMenuItem(
                             value: category.value,
@@ -121,12 +162,23 @@ class _NewItemState extends State<NewItem> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: () {
-                      _formKey.currentState!.reset();
-                    },
+                    onPressed: _isSending
+                        ? null
+                        : () {
+                            _formKey.currentState!.reset();
+                          },
                     child: Text("Reset"),
                   ),
-                  ElevatedButton(onPressed: _saveItem, child: Text("Add Item")),
+                  ElevatedButton(
+                    onPressed: _isSending ? null : _saveItem,
+                    child: _isSending
+                        ? SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(),
+                          )
+                        : Text("Add Item"),
+                  ),
                 ],
               ),
             ],
